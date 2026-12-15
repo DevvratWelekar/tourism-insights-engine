@@ -1,0 +1,33 @@
+{
+  "audit": {
+    "source_rows": 52930,
+    "cleaned_rows": 52930,
+    "unique_users": 33530,
+    "unique_attractions": 30,
+    "ratings": {
+      "1": 1263,
+      "2": 2035,
+      "3": 7730,
+      "4": 17966,
+      "5": 23936
+    },
+    "visit_modes": {
+      "Couples": 21620,
+      "Family": 15217,
+      "Friends": 10945,
+      "Solo": 4525,
+      "Business": 623
+    }
+  },
+  "metrics": {
+    "regression": {
+      "r2": 0.0681,
+      "mae": 0.727,
+      "rmse": 0.9368
+    },
+    "classification": {
+      "accuracy": 0.3436,
+      "report": "              precision    recall  f1-score   support\n\n    Business       0.04      0.73      0.08       125\n     Couples       0.53      0.44      0.48      4324\n      Family       0.48      0.39      0.43      3043\n     Friends       0.36      0.09      0.14      2189\n        Solo       0.14      0.29      0.19       905\n\n    accuracy                           0.34     10586\n   macro avg       0.31      0.39      0.27     10586\nweighted avg       0.44      0.34      0.37     10586\n"
+    }
+  }
+}
