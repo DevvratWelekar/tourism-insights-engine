@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import joblib
@@ -11,7 +10,6 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "processed" / "tourism_cleaned.csv"
-METRICS_PATH = ROOT / "data" / "processed" / "model_metrics.json"
 
 
 st.set_page_config(
@@ -35,11 +33,6 @@ def load_models():
 
 df = load_data()
 
-if METRICS_PATH.exists():
-    metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-else:
-    metrics = {"audit": {}, "metrics": {}}
-
 st.title("Tourism experience intelligence", icon=":material/explore:")
 st.caption("A decision dashboard for destination demand, visitor mix, and attraction performance.")
 
@@ -60,11 +53,6 @@ with st.sidebar:
         sorted(df["Continent"].dropna().unique().tolist()),
         key="dashboard_continents",
     )
-    selected_countries = st.multiselect(
-        "Visitor country",
-        sorted(df["Country"].dropna().unique().tolist()),
-        key="dashboard_countries",
-    )
     selected_modes = st.multiselect(
         "Visit mode",
         sorted(df["VisitMode"].dropna().unique().tolist()),
@@ -81,8 +69,6 @@ with st.sidebar:
 dashboard_df = df[df["VisitYear"].between(selected_years[0], selected_years[1])]
 if selected_continents:
     dashboard_df = dashboard_df[dashboard_df["Continent"].isin(selected_continents)]
-if selected_countries:
-    dashboard_df = dashboard_df[dashboard_df["Country"].isin(selected_countries)]
 if selected_modes:
     dashboard_df = dashboard_df[dashboard_df["VisitMode"].isin(selected_modes)]
 if selected_types:
@@ -149,7 +135,7 @@ with overview_tab:
                 border=True,
             )
 
-        st.subheader("Demand over time", anchor=False)
+        st.subheader("Visits over time", anchor=False)
         monthly = (
             dashboard_df.groupby(["VisitYear", "VisitMonth"], as_index=False)
             .agg(visits=("TransactionId", "count"), average_rating=("Rating", "mean"))
@@ -161,232 +147,21 @@ with overview_tab:
             + monthly["VisitMonth"].astype(int).astype(str).str.zfill(2)
             + "-01"
         )
-        trend = (
-            alt.Chart(monthly)
-            .mark_area(
-                line={"color": "#087E8B", "strokeWidth": 2},
-                color=alt.Gradient(
-                    gradient="linear",
-                    stops=[
-                        alt.GradientStop(color="#087E8B", offset=0),
-                        alt.GradientStop(color="#087E8B", offset=1),
-                    ],
-                    x1=1,
-                    x2=1,
-                    y1=0,
-                    y2=1,
-                ),
-                opacity=0.16,
-            )
-            .encode(
-                x=alt.X("Period:T", title=None, axis=alt.Axis(format="%b %Y", labelAngle=-35)),
-                y=alt.Y("visits:Q", title="Visits", axis=alt.Axis(format="~s")),
-                tooltip=[
-                    alt.Tooltip("Period:T", title="Month", format="%B %Y"),
-                    alt.Tooltip("visits:Q", title="Visits", format=","),
-                    alt.Tooltip("average_rating:Q", title="Avg rating", format=".2f"),
-                ],
-            )
-            .properties(height=270)
-        )
-        trend_points = (
-            alt.Chart(monthly)
-            .mark_circle(size=42, color="#087E8B", opacity=0.9)
-            .encode(
-                x="Period:T",
-                y="visits:Q",
-                tooltip=[
-                    alt.Tooltip("Period:T", title="Month", format="%B %Y"),
-                    alt.Tooltip("visits:Q", title="Visits", format=","),
-                ],
-            )
-        )
-        st.altair_chart(
-            (trend + trend_points).configure_axis(
-                gridColor="#E7EDF2",
-                domain=False,
-                tickColor="#D7E0E7",
-                labelColor="#526577",
-                titleColor="#526577",
-            ).configure_view(stroke=None),
-            alt="Monthly tourism visits trend with transaction counts",
-        )
-
-        left, right = st.columns([1.15, 0.85])
-        with left:
-            st.subheader("Seasonality by year", anchor=False)
-            heatmap_data = (
-                dashboard_df.groupby(["VisitYear", "VisitMonth"], as_index=False)
-                .agg(visits=("TransactionId", "count"), rating=("Rating", "mean"))
-            )
-            heatmap = (
-                alt.Chart(heatmap_data)
-                .mark_rect(cornerRadius=4)
-                .encode(
-                    x=alt.X(
-                        "VisitMonth:O",
-                        title=None,
-                        sort=list(range(1, 13)),
-                        axis=alt.Axis(labelExpr="['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][datum.value - 1]"),
-                    ),
-                    y=alt.Y("VisitYear:O", title=None, sort="descending"),
-                    color=alt.Color(
-                        "visits:Q",
-                        title="Visits",
-                        scale=alt.Scale(scheme="tealblues"),
-                        legend=alt.Legend(orient="bottom", direction="horizontal"),
-                    ),
-                    tooltip=[
-                        alt.Tooltip("VisitYear:O", title="Year"),
-                        alt.Tooltip("VisitMonth:O", title="Month"),
-                        alt.Tooltip("visits:Q", title="Visits", format=","),
-                        alt.Tooltip("rating:Q", title="Avg rating", format=".2f"),
-                    ],
-                )
-                .properties(height=260)
-            )
+        top_row_left, top_row_right = st.columns([1.4, 0.6])
+        with top_row_left:
             st.altair_chart(
-                heatmap.configure_axis(
-                    grid=False,
-                    domain=False,
-                    labelColor="#526577",
-                    titleColor="#526577",
-                ).configure_view(stroke=None),
-                alt="Calendar heatmap showing tourism visit volume by month and year",
-            )
-
-        with right:
-            st.subheader("Visitor mix by continent", anchor=False)
-            segment_data = (
-                dashboard_df.groupby(["Continent", "VisitMode"], as_index=False)
-                .agg(visits=("TransactionId", "count"))
-            )
-            segment_data["share"] = segment_data["visits"] / segment_data.groupby("Continent")["visits"].transform("sum")
-            segment_chart = (
-                alt.Chart(segment_data)
-                .mark_bar(cornerRadiusEnd=3)
+                alt.Chart(monthly)
+                .mark_line(point=alt.OverlayMarkDef(size=35), color="#087E8B")
                 .encode(
-                    x=alt.X("share:Q", title="Share of visits", axis=alt.Axis(format="%")),
-                    y=alt.Y("Continent:N", title=None, sort="-x"),
-                    color=alt.Color(
-                        "VisitMode:N",
-                        title="Visit mode",
-                        scale=alt.Scale(
-                            domain=["Business", "Couples", "Family", "Friends", "Solo"],
-                            range=["#355070", "#087E8B", "#58A6A6", "#F2A65A", "#C8553D"],
-                        ),
-                    ),
+                    x=alt.X("Period:T", title=None, axis=alt.Axis(format="%b %Y", labelAngle=-35)),
+                    y=alt.Y("visits:Q", title="Visits", axis=alt.Axis(format="~s")),
                     tooltip=[
-                        alt.Tooltip("Continent:N", title="Continent"),
-                        alt.Tooltip("VisitMode:N", title="Visit mode"),
-                        alt.Tooltip("visits:Q", title="Visits", format=","),
-                        alt.Tooltip("share:Q", title="Share", format=".1%"),
-                    ],
-                )
-                .properties(height=260)
-            )
-            st.altair_chart(
-                segment_chart.configure_axis(
-                    gridColor="#E7EDF2",
-                    domain=False,
-                    labelColor="#526577",
-                    titleColor="#526577",
-                ).configure_view(stroke=None),
-                alt="Stacked comparison of visit-mode shares across visitor continents",
-            )
-
-        st.subheader("Attraction portfolio", anchor=False)
-        attraction_data = (
-            dashboard_df.groupby(["Attraction", "AttractionType"], as_index=False)
-            .agg(
-                visits=("TransactionId", "count"),
-                average_rating=("Rating", "mean"),
-                visitors=("UserId", "nunique"),
-            )
-        )
-        portfolio = (
-            alt.Chart(attraction_data)
-            .mark_circle(opacity=0.82, stroke="#FFFFFF", strokeWidth=1.2)
-            .encode(
-                x=alt.X("visits:Q", title="Visit volume", axis=alt.Axis(format="~s")),
-                y=alt.Y("average_rating:Q", title="Average rating", scale=alt.Scale(domain=[1, 5])),
-                size=alt.Size("visitors:Q", title="Unique visitors", scale=alt.Scale(range=[80, 1100])),
-                color=alt.Color(
-                    "AttractionType:N",
-                    title="Attraction type",
-                    scale=alt.Scale(scheme="tableau10"),
-                ),
-                tooltip=[
-                    alt.Tooltip("Attraction:N", title="Attraction"),
-                    alt.Tooltip("AttractionType:N", title="Type"),
-                    alt.Tooltip("visits:Q", title="Visits", format=","),
-                    alt.Tooltip("visitors:Q", title="Unique visitors", format=","),
-                    alt.Tooltip("average_rating:Q", title="Avg rating", format=".2f"),
-                ],
-            )
-            .properties(height=350)
-        )
-        avg_rating = float(attraction_data["average_rating"].mean())
-        rating_rule = (
-            alt.Chart(pd.DataFrame({"average": [avg_rating]}))
-            .mark_rule(color="#65758B", strokeDash=[5, 4], opacity=0.8)
-            .encode(y="average:Q")
-        )
-        st.altair_chart(
-            (portfolio + rating_rule)
-            .configure_axis(
-                gridColor="#E7EDF2",
-                domain=False,
-                labelColor="#526577",
-                titleColor="#526577",
-            )
-            .configure_view(stroke=None)
-            .configure_legend(
-                labelColor="#526577",
-                titleColor="#526577",
-                orient="bottom",
-                columns=4,
-            ),
-            alt="Attraction portfolio comparing visit volume, average rating, and unique visitors",
-        )
-
-        bottom_left, bottom_right = st.columns(2)
-        with bottom_left:
-            st.subheader("Top destinations", anchor=False)
-            top_attractions = (
-                attraction_data.sort_values("visits", ascending=False)
-                .head(8)
-                .sort_values("visits", ascending=True)
-            )
-            bars = (
-                alt.Chart(top_attractions)
-                .mark_bar(cornerRadiusEnd=4, color="#087E8B")
-                .encode(
-                    x=alt.X("visits:Q", title="Visits", axis=alt.Axis(format="~s")),
-                    y=alt.Y("Attraction:N", title=None, sort="-x"),
-                    tooltip=[
-                        alt.Tooltip("Attraction:N", title="Attraction"),
-                        alt.Tooltip("AttractionType:N", title="Type"),
+                        alt.Tooltip("Period:T", title="Month", format="%B %Y"),
                         alt.Tooltip("visits:Q", title="Visits", format=","),
                         alt.Tooltip("average_rating:Q", title="Avg rating", format=".2f"),
                     ],
                 )
-                .properties(height=270)
-            )
-            rating_dots = (
-                alt.Chart(top_attractions)
-                .mark_circle(size=65, color="#F2A65A", stroke="#FFFFFF", strokeWidth=1)
-                .encode(
-                    x=alt.X("visits:Q"),
-                    y=alt.Y("Attraction:N", sort="-x"),
-                    tooltip=[
-                        alt.Tooltip("Attraction:N", title="Attraction"),
-                        alt.Tooltip("average_rating:Q", title="Avg rating", format=".2f"),
-                    ],
-                )
-            )
-            st.altair_chart(
-                (bars + rating_dots)
+                .properties(height=280)
                 .configure_axis(
                     gridColor="#E7EDF2",
                     domain=False,
@@ -394,29 +169,70 @@ with overview_tab:
                     titleColor="#526577",
                 )
                 .configure_view(stroke=None),
-                alt="Leading attractions ranked by visits, with rating detail on hover",
+                alt="Monthly tourism visit trend",
             )
 
-        with bottom_right:
-            st.subheader("Experience scorecard", anchor=False)
-            model_metrics = metrics.get("metrics", {})
-            regression_metrics = model_metrics.get("regression", {})
-            classification_metrics = model_metrics.get("classification", {})
-            st.metric("Rating model R2", regression_metrics.get("r2", "-"), border=True)
-            st.metric("Visit-mode model accuracy", classification_metrics.get("accuracy", "-"), border=True)
-            best_attraction = attraction_data.sort_values(
-                ["average_rating", "visits"], ascending=False
-            ).iloc[0]
-            st.metric(
-                "Highest-rated attraction",
-                str(best_attraction["Attraction"]),
-                f"{best_attraction['average_rating']:.2f} average",
-                border=True,
+        with top_row_right:
+            st.subheader("Visit modes", anchor=False)
+            mode_data = dashboard_df.groupby("VisitMode", as_index=False).agg(
+                visits=("TransactionId", "count")
             )
-            st.caption(
-                f"Showing {len(dashboard_df):,} transactions across "
-                f"{dashboard_df['Country'].nunique():,} visitor countries."
+            mode_data["share"] = mode_data["visits"] / mode_data["visits"].sum()
+            st.altair_chart(
+                alt.Chart(mode_data)
+                .mark_arc(innerRadius=55, outerRadius=100, stroke="#FFFFFF", strokeWidth=2)
+                .encode(
+                    theta=alt.Theta("visits:Q"),
+                    color=alt.Color("VisitMode:N", title=None, scale=alt.Scale(scheme="tableau10")),
+                    tooltip=[
+                        alt.Tooltip("VisitMode:N", title="Visit mode"),
+                        alt.Tooltip("visits:Q", title="Visits", format=","),
+                        alt.Tooltip("share:Q", title="Share", format=".1%"),
+                    ],
+                )
+                .properties(height=260)
+                .configure_legend(orient="bottom", columns=2),
+                alt="Share of transactions by visit mode",
             )
+
+        st.subheader("Top attractions", anchor=False)
+        attraction_data = (
+            dashboard_df.groupby(["Attraction", "AttractionType"], as_index=False)
+            .agg(
+                visits=("TransactionId", "count"),
+                average_rating=("Rating", "mean"),
+            )
+        )
+        top_attractions = attraction_data.sort_values("visits", ascending=False).head(8)
+        attraction_order = top_attractions["Attraction"].tolist()
+        st.altair_chart(
+            alt.Chart(top_attractions)
+            .mark_bar(cornerRadiusEnd=4)
+            .encode(
+                x=alt.X("visits:Q", title="Visits", axis=alt.Axis(format="~s")),
+                y=alt.Y("Attraction:N", title=None, sort=attraction_order),
+                color=alt.Color(
+                    "average_rating:Q",
+                    title="Average rating",
+                    scale=alt.Scale(scheme="tealblues"),
+                ),
+                tooltip=[
+                    alt.Tooltip("Attraction:N", title="Attraction"),
+                    alt.Tooltip("AttractionType:N", title="Type"),
+                    alt.Tooltip("visits:Q", title="Visits", format=","),
+                    alt.Tooltip("average_rating:Q", title="Avg rating", format=".2f"),
+                ],
+            )
+            .properties(height=300)
+            .configure_axis(
+                gridColor="#E7EDF2",
+                domain=False,
+                labelColor="#526577",
+                titleColor="#526577",
+            )
+            .configure_view(stroke=None),
+            alt="Top attractions ranked by visits, colored by average rating",
+        )
 
 with prediction_tab:
     st.subheader("Predict a visit mode and attraction rating")

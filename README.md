@@ -5,8 +5,8 @@ An end-to-end Streamlit application for tourism trend analysis, attraction-ratin
 ## Features
 
 - Cleans and joins transaction, user, geography, attraction, type, and visit-mode tables.
-- Interactive executive dashboard with year, continent, country, visit-mode, and attraction-type slicers.
-- Distinctive Altair visuals: monthly demand area trend, yearly seasonality heatmap, 100% stacked visitor mix, attraction portfolio bubble chart, and ranked attraction scorecard.
+- Simple interactive dashboard with year, continent, visit-mode, and attraction-type filters.
+- Clear visuals for monthly visits, visit-mode share, and the most popular attractions.
 - Explores popularity, ratings, continents, and visit modes.
 - Predicts attraction ratings with Extra Trees regression.
 - Predicts visit mode with an Extra Trees classifier.
